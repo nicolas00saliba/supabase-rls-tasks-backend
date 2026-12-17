@@ -1,0 +1,974 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fathom · Tenant isolation console</title>
+  <meta name="description" content="Portfolio demonstration of multi-tenant Row Level Security. Fictional companies. Not client work.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='4' width='12' height='12' fill='none' stroke='%236ae7ff' stroke-width='3'/%3E%3Crect x='16' y='16' width='12' height='12' fill='none' stroke='%23ffb15a' stroke-width='3'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=IBM+Plex+Mono:wght@400;500;600&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #07080d;
+      --ink: #f4f7fb;
+      --muted: #9aa6bd;
+      --faint: #6e7a90;
+      --line: rgba(244, 247, 251, 0.1);
+      --line-strong: rgba(244, 247, 251, 0.18);
+      --card: rgba(16, 19, 28, 0.92);
+      --card-solid: #10141d;
+      --cyan: #6ae7ff;
+      --cyan-2: #8af7ff;
+      --amber: #ffb15a;
+      --allow: #3ee08f;
+      --deny: #ff5d73;
+      --shadow: 0 30px 80px rgba(0, 0, 0, 0.45);
+      --display: "Bricolage Grotesque", "Avenir Next", "Segoe UI", sans-serif;
+      --sans: "Outfit", "Avenir Next", "Segoe UI", sans-serif;
+      --mono: "IBM Plex Mono", ui-monospace, monospace;
+      --north: #6ae7ff;
+      --harbor: #ffb15a;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; }
+    body {
+      color: var(--ink);
+      font-family: var(--sans);
+      background:
+        radial-gradient(900px 420px at -10% -20%, rgba(106, 231, 255, 0.16), transparent 55%),
+        radial-gradient(800px 480px at 110% -10%, rgba(255, 177, 90, 0.14), transparent 50%),
+        var(--bg);
+      min-height: 100vh;
+    }
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background-image:
+        linear-gradient(rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+      background-size: 56px 56px;
+      mask-image: radial-gradient(circle at 50% 20%, black, transparent 78%);
+    }
+    button, input { font: inherit; color: inherit; }
+    button { cursor: pointer; }
+    button:focus-visible, input:focus-visible {
+      outline: 2px solid var(--cyan);
+      outline-offset: 2px;
+    }
+
+    .banner {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      justify-content: center;
+      height: 34px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: #d5deee;
+      background: rgba(7, 8, 13, 0.72);
+      border-bottom: 1px solid var(--line);
+    }
+    .pulse {
+      width: 7px;
+      height: 7px;
+      border-radius: 99px;
+      background: var(--allow);
+      box-shadow: 0 0 0 4px rgba(62, 224, 143, 0.15);
+    }
+    .banner b { color: white; font-weight: 600; }
+
+    .topbar {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      align-items: center;
+      gap: 22px;
+      height: 68px;
+      padding: 0 22px;
+      border-bottom: 1px solid var(--line);
+      background: rgba(7, 8, 13, 0.55);
+      backdrop-filter: blur(16px);
+    }
+    .brand { display: flex; align-items: center; gap: 12px; min-width: 220px; }
+    .mark {
+      width: 34px;
+      height: 34px;
+      position: relative;
+    }
+    .mark span {
+      position: absolute;
+      width: 16px;
+      height: 16px;
+      border: 2px solid var(--cyan);
+    }
+    .mark span:first-child { top: 2px; left: 2px; }
+    .mark span:last-child { right: 2px; bottom: 2px; border-color: var(--amber); }
+    .brand strong {
+      font-family: var(--display);
+      font-size: 20px;
+      letter-spacing: 0.08em;
+      display: block;
+      line-height: 1;
+    }
+    .brand small {
+      display: block;
+      margin-top: 4px;
+      color: var(--muted);
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+    }
+    .nav { display: flex; gap: 6px; }
+    .nav button, .ghost, .primary {
+      border: 1px solid var(--line);
+      background: transparent;
+      border-radius: 999px;
+      padding: 8px 14px;
+      color: var(--muted);
+    }
+    .nav button[aria-pressed="true"] {
+      color: var(--ink);
+      border-color: var(--line-strong);
+      background: rgba(255, 255, 255, 0.06);
+    }
+    .top-meta { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+    .mode-pill, .health-pill {
+      font-family: var(--mono);
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      border-radius: 999px;
+      padding: 7px 10px;
+      border: 1px solid var(--line);
+      color: var(--muted);
+    }
+    .health-pill { color: var(--allow); border-color: rgba(62, 224, 143, 0.35); background: rgba(62, 224, 143, 0.08); }
+    .primary {
+      background: var(--ink);
+      color: #101218;
+      border-color: transparent;
+      font-weight: 600;
+    }
+
+    .shell {
+      position: relative;
+      z-index: 1;
+      display: grid;
+      grid-template-columns: 292px minmax(0, 1fr);
+      min-height: calc(100vh - 102px);
+    }
+    .side {
+      padding: 18px 16px 24px;
+      border-right: 1px solid var(--line);
+      background: rgba(8, 10, 16, 0.45);
+    }
+    .side h2, .panel h2, .section-label {
+      margin: 0 0 10px;
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--faint);
+    }
+    .orgs { display: grid; gap: 10px; margin-bottom: 18px; }
+    .org {
+      text-align: left;
+      width: 100%;
+      border-radius: 16px;
+      border: 1px solid var(--line);
+      background: rgba(255, 255, 255, 0.02);
+      padding: 12px 12px 12px 14px;
+      position: relative;
+      overflow: hidden;
+    }
+    .org::before {
+      content: "";
+      position: absolute;
+      left: 0; top: 0; bottom: 0;
+      width: 3px;
+      background: var(--accent);
+    }
+    .org[data-org="northwind"] { --accent: var(--north); }
+    .org[data-org="harbor"] { --accent: var(--harbor); }
+    .org.active {
+      border-color: color-mix(in srgb, var(--accent) 70%, white 0%);
+      background: color-mix(in srgb, var(--accent) 10%, transparent);
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 25%, transparent);
+    }
+    .org.locked { opacity: 0.72; }
+    .org .row { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+    .org .name { font-family: var(--display); font-size: 16px; font-weight: 700; }
+    .org .sector { color: var(--muted); font-size: 12px; margin-top: 3px; }
+    .seat {
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--accent);
+    }
+    .org.locked .seat { color: var(--deny); }
+
+    .people { display: grid; gap: 6px; }
+    .person {
+      display: grid;
+      grid-template-columns: 32px 1fr auto;
+      gap: 8px;
+      align-items: center;
+      width: 100%;
+      text-align: left;
+      border-radius: 12px;
+      border: 1px solid transparent;
+      background: transparent;
+      padding: 6px;
+    }
+    .person.active { background: rgba(255, 255, 255, 0.05); border-color: var(--line); }
+    .avatar {
+      width: 32px; height: 32px; border-radius: 10px;
+      display: grid; place-items: center;
+      font-size: 11px; font-weight: 700;
+      background: rgba(255, 255, 255, 0.06);
+      color: white;
+    }
+    .person > span:nth-child(2) { min-width: 0; }
+    .person .who { font-size: 13.5px; font-weight: 600; }
+    .person .mail {
+      display: block;
+      color: var(--faint);
+      font-size: 11px;
+      font-family: var(--mono);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .role {
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      padding: 4px 6px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      color: var(--muted);
+    }
+    .role.owner { color: var(--amber); border-color: rgba(255, 177, 90, 0.4); }
+    .role.admin { color: var(--cyan); border-color: rgba(106, 231, 255, 0.4); }
+    .role.member { color: #c9d4ea; }
+    .role.viewer { color: var(--faint); }
+    .role.none { color: var(--deny); border-color: rgba(255, 93, 115, 0.35); }
+
+    .main { padding: 20px 22px 28px; min-width: 0; }
+    .overview {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 320px;
+      gap: 16px;
+    }
+    .headline { display: flex; justify-content: space-between; gap: 16px; align-items: flex-end; margin-bottom: 14px; }
+    .kicker {
+      font-family: var(--mono);
+      font-size: 11px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--accent, var(--cyan));
+      margin-bottom: 6px;
+    }
+    h1 {
+      font-family: var(--display);
+      font-weight: 800;
+      font-size: 40px;
+      letter-spacing: -0.04em;
+      margin: 0;
+      line-height: 0.95;
+    }
+    .sub { margin: 8px 0 0; color: var(--muted); max-width: 560px; }
+    .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 12px; }
+    .metric {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 12px 14px 14px;
+      box-shadow: var(--shadow);
+    }
+    .metric span { display: block; color: var(--faint); font-size: 12px; letter-spacing: 0.04em; }
+    .metric strong {
+      display: block;
+      margin-top: 6px;
+      font-family: var(--display);
+      font-size: 34px;
+      font-weight: 800;
+      letter-spacing: -0.04em;
+      font-variant-numeric: tabular-nums;
+    }
+    .metric.hot strong { color: var(--deny); }
+    .bar {
+      display: flex; height: 8px; border-radius: 99px; overflow: hidden;
+      background: rgba(255,255,255,0.05); margin: 4px 0 14px;
+    }
+    .bar i { display: block; height: 100%; }
+    .legend { display: flex; gap: 14px; color: var(--muted); font-size: 12px; margin: -6px 0 12px; }
+    .legend b { font-weight: 600; color: var(--ink); }
+
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      box-shadow: var(--shadow);
+      min-width: 0;
+    }
+    .panel-head {
+      display: flex; justify-content: space-between; gap: 12px; align-items: center;
+      padding: 14px 14px 0;
+    }
+    .filters { display: flex; gap: 6px; flex-wrap: wrap; padding: 10px 14px 0; }
+    .filters button {
+      border: 1px solid var(--line);
+      background: transparent;
+      color: var(--muted);
+      border-radius: 999px;
+      padding: 5px 10px;
+      font-size: 12px;
+    }
+    .filters button[aria-pressed="true"] { color: var(--ink); border-color: var(--line-strong); background: rgba(255,255,255,0.05); }
+    table { width: 100%; border-collapse: collapse; }
+    th {
+      text-align: left; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase;
+      color: var(--faint); font-weight: 500; padding: 10px 12px; border-bottom: 1px solid var(--line);
+    }
+    td { padding: 11px 12px; border-bottom: 1px solid rgba(255,255,255,0.05); vertical-align: middle; font-size: 14px; }
+    tr:last-child td { border-bottom: 0; }
+    tr.overdue-row td:first-child { box-shadow: inset 3px 0 0 var(--deny); }
+    .task-title { font-weight: 600; }
+    .task-title small { display: block; color: var(--faint); font-weight: 500; font-size: 11px; margin-top: 2px; }
+    .chip {
+      display: inline-flex; align-items: center; border-radius: 999px;
+      padding: 3px 8px; font-size: 11px; letter-spacing: 0.04em;
+      border: 1px solid var(--line); color: var(--muted); text-transform: uppercase;
+      font-family: var(--mono);
+    }
+    .chip.todo { color: #d5def0; }
+    .chip.in_progress { color: var(--cyan); border-color: rgba(106,231,255,0.35); }
+    .chip.done { color: var(--allow); border-color: rgba(62,224,143,0.35); }
+    .chip.cancelled { color: var(--faint); }
+    .chip.urgent, .due.over { color: var(--deny); border-color: rgba(255,93,115,0.4); }
+    .due { font-variant-numeric: tabular-nums; font-family: var(--mono); font-size: 12px; color: var(--muted); }
+    .due.over { font-weight: 600; }
+    .who-cell { display: flex; align-items: center; gap: 8px; }
+    .scroll { max-height: 430px; overflow: auto; }
+
+    .rail { display: grid; gap: 12px; align-content: start; }
+    .health, .audit { padding: 14px; }
+    .health strong.big {
+      font-family: var(--display); font-size: 42px; letter-spacing: -0.05em; display: block; line-height: 1;
+    }
+    .health p { color: var(--muted); margin: 8px 0 0; font-size: 13px; }
+    .mini { margin-top: 12px; display: grid; gap: 6px; }
+    .mini div { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--muted); }
+    .audit ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+    .audit li { display: grid; grid-template-columns: 64px 1fr; gap: 8px; }
+    .audit time { font-family: var(--mono); font-size: 11px; color: var(--faint); }
+    .audit b { font-weight: 600; font-size: 13px; display: block; }
+    .audit span { color: var(--muted); font-size: 12px; }
+
+    .lab-head { display: flex; justify-content: space-between; gap: 18px; align-items: flex-end; margin-bottom: 14px; }
+    .split { display: grid; grid-template-columns: 1fr 72px 1fr; gap: 12px; margin-bottom: 14px; }
+    .gate {
+      border-radius: 18px; padding: 16px 16px 14px; border: 1px solid var(--line); background: var(--card); min-height: 210px;
+    }
+    .gate.allow { box-shadow: inset 0 0 0 1px rgba(62, 224, 143, 0.25); }
+    .gate.deny { box-shadow: inset 0 0 0 1px rgba(255, 93, 115, 0.28); }
+    .gate .count {
+      font-family: var(--display); font-weight: 800; font-size: 64px; letter-spacing: -0.06em; line-height: 0.9; margin: 8px 0;
+    }
+    .gate.allow .count { color: var(--allow); }
+    .gate.deny .count { color: var(--deny); }
+    .gate ul { margin: 8px 0 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+    .gate li { font-size: 13px; color: var(--muted); }
+    .redacted {
+      display: block;
+      height: 12px;
+      border-radius: 99px;
+      background: linear-gradient(90deg, rgba(255, 93, 115, 0.7), rgba(255, 93, 115, 0.15));
+    }
+    .gate li { display: flex; align-items: center; gap: 8px; }
+    .withheld-label { font-family: var(--mono); font-size: 11px; letter-spacing: 0.04em; color: #ffb3be; min-width: 92px; }
+    .wall {
+      display: grid; place-items: center; color: var(--faint); font-family: var(--mono); letter-spacing: 0.18em;
+      writing-mode: vertical-rl; text-transform: uppercase; font-size: 12px;
+    }
+    .matrix { overflow: hidden; }
+    .matrix table td { font-size: 13px; }
+    .effect, .holds {
+      font-family: var(--mono); font-size: 11px; letter-spacing: 0.08em;
+      border-radius: 999px; padding: 4px 8px; border: 1px solid transparent;
+    }
+    .effect.allow, .holds.ok { color: var(--allow); background: rgba(62, 224, 143, 0.1); border-color: rgba(62, 224, 143, 0.28); }
+    .effect.deny { color: #ffb3be; background: rgba(255, 93, 115, 0.12); border-color: rgba(255, 93, 115, 0.4); }
+    .holds.bad { color: var(--deny); background: rgba(255, 93, 115, 0.12); border-color: rgba(255, 93, 115, 0.4); }
+    .mono { font-family: var(--mono); font-size: 12px; color: #d5def2; }
+
+    #toast {
+      position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%);
+      background: #1a1216; color: #ffd7de; border: 1px solid rgba(255, 93, 115, 0.45);
+      padding: 12px 16px; border-radius: 14px; z-index: 20; max-width: min(560px, calc(100% - 32px));
+      box-shadow: var(--shadow); display: none; font-size: 14px;
+    }
+    #toast.show { display: block; }
+    dialog {
+      width: min(480px, calc(100% - 32px));
+      border: 1px solid var(--line-strong);
+      border-radius: 18px;
+      background: #10141c;
+      color: var(--ink);
+      padding: 18px;
+    }
+    dialog::backdrop { background: rgba(0, 0, 0, 0.62); }
+    dialog h3 { font-family: var(--display); margin: 0 0 6px; font-size: 28px; }
+    dialog p { color: var(--muted); margin: 0 0 14px; }
+    label { display: grid; gap: 6px; font-size: 13px; margin-bottom: 10px; color: var(--muted); }
+    input {
+      background: #0b0e14; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px;
+    }
+    .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+    .error { color: var(--deny); min-height: 1.2em; font-size: 13px; }
+    @media (max-width: 1100px) {
+      .shell, .overview, .split { grid-template-columns: 1fr; }
+      .wall { writing-mode: horizontal-tb; letter-spacing: 0.14em; }
+      .metrics { grid-template-columns: 1fr 1fr; }
+      h1 { font-size: 32px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .pulse { box-shadow: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="banner">
+    <span class="pulse" aria-hidden="true"></span>
+    <b>Portfolio demonstration</b>
+    <span>Fictional companies</span>
+    <span>·</span>
+    <span>Not client work</span>
+  </div>
+  <div id="app"></div>
+  <div id="toast" role="status"></div>
+  <dialog id="live-dialog">
+    <h3>Live project</h3>
+    <p>Sign in with a publishable key. The console reads through your JWT, so Postgres RLS decides every row. The service role key does not belong here.</p>
+    <form id="live-form">
+      <label>Project URL<input id="live-url" name="url" type="url" placeholder="https://your-project.supabase.co" required></label>
+      <label>Publishable or anon key<input id="live-key" name="key" type="password" autocomplete="off" required></label>
+      <label>Email<input id="live-email" name="email" type="email" placeholder="avery.chen@example.test" required></label>
+      <label>Password<input id="live-password" name="password" type="password" autocomplete="current-password" required></label>
+      <div class="error" id="live-error"></div>
+      <div class="dialog-actions">
+        <button type="button" class="ghost" id="live-cancel">Cancel</button>
+        <button type="submit" class="primary">Sign in and load</button>
+      </div>
+    </form>
+  </dialog>
+  <script>
+    const ORGS = {
+      northwind: {
+        key: "northwind",
+        id: "a11ce000-0000-4000-8000-000000000001",
+        name: "Northwind Studio",
+        sector: "Brand and product · Lisbon",
+        blurb: "Fictional studio. Atlas rebrand, a client portal, and the Q1 stories."
+      },
+      harbor: {
+        key: "harbor",
+        id: "b0a70000-0000-4000-8000-000000000001",
+        name: "Harbor & Co.",
+        sector: "Freight advisory · Rotterdam",
+        blurb: "Fictional advisory. Berth windows, dwell time, and a customs cutover."
+      }
+    }
+
+    const USERS = [
+      { email: "avery.chen@example.test", name: "Avery Chen", orgs: { northwind: "owner" } },
+      { email: "jordan.lee@example.test", name: "Jordan Lee", orgs: { northwind: "admin" } },
+      { email: "sam.patel@example.test", name: "Sam Patel", orgs: { northwind: "member" } },
+      { email: "riley.nguyen@example.test", name: "Riley Nguyen", orgs: { northwind: "viewer" } },
+      { email: "alex.rivera@example.test", name: "Alex Rivera", orgs: { northwind: "member", harbor: "viewer" } },
+      { email: "morgan.diaz@example.test", name: "Morgan Diaz", orgs: { harbor: "owner" } },
+      { email: "casey.brooks@example.test", name: "Casey Brooks", orgs: { harbor: "admin" } },
+      { email: "taylor.okonkwo@example.test", name: "Taylor Okonkwo", orgs: { harbor: "member" } },
+      { email: "quinn.harper@example.test", name: "Quinn Harper", orgs: { harbor: "viewer" } }
+    ]
+
+    const PROJECTS = [
+      { id: "a11ce000-0000-4000-8000-000000000011", org: "northwind", name: "Atlas Rebrand" },
+      { id: "a11ce000-0000-4000-8000-000000000012", org: "northwind", name: "Client Portal MVP" },
+      { id: "a11ce000-0000-4000-8000-000000000013", org: "northwind", name: "Q1 Case Studies" },
+      { id: "b0a70000-0000-4000-8000-000000000011", org: "harbor", name: "Pacific Lane Onboarding" },
+      { id: "b0a70000-0000-4000-8000-000000000012", org: "harbor", name: "Warehouse SLA Review" },
+      { id: "b0a70000-0000-4000-8000-000000000013", org: "harbor", name: "Customs API Cutover" }
+    ]
+
+    const TASKS = [
+      ["a11ce000-0000-4000-8000-000000000101", "northwind", "a11ce000-0000-4000-8000-000000000011", "Lock wordmark clearance", "in_progress", "high", 3, "jordan.lee@example.test"],
+      ["a11ce000-0000-4000-8000-000000000102", "northwind", "a11ce000-0000-4000-8000-000000000011", "Retire legacy teal palette", "todo", "medium", -2, "sam.patel@example.test"],
+      ["a11ce000-0000-4000-8000-000000000103", "northwind", "a11ce000-0000-4000-8000-000000000011", "Photograph studio stills", "todo", "low", 10, "riley.nguyen@example.test"],
+      ["a11ce000-0000-4000-8000-000000000104", "northwind", "a11ce000-0000-4000-8000-000000000011", "Legal review of Atlas name", "in_progress", "urgent", -1, "avery.chen@example.test"],
+      ["a11ce000-0000-4000-8000-000000000105", "northwind", "a11ce000-0000-4000-8000-000000000011", "Motion principles, twelve frames", "todo", "medium", 8, "sam.patel@example.test"],
+      ["a11ce000-0000-4000-8000-000000000106", "northwind", "a11ce000-0000-4000-8000-000000000012", "Map billing states", "in_progress", "high", 1, "jordan.lee@example.test"],
+      ["a11ce000-0000-4000-8000-000000000107", "northwind", "a11ce000-0000-4000-8000-000000000012", "Empty-state illustrations", "todo", "medium", 5, "sam.patel@example.test"],
+      ["a11ce000-0000-4000-8000-000000000108", "northwind", "a11ce000-0000-4000-8000-000000000012", "SSO error copy", "done", "low", -6, "riley.nguyen@example.test"],
+      ["a11ce000-0000-4000-8000-000000000109", "northwind", "a11ce000-0000-4000-8000-000000000012", "Instrument activation funnel", "in_progress", "high", -3, "jordan.lee@example.test"],
+      ["a11ce000-0000-4000-8000-000000000110", "northwind", "a11ce000-0000-4000-8000-000000000012", "Accessibility pass on settings", "todo", "high", 4, "alex.rivera@example.test"],
+      ["a11ce000-0000-4000-8000-000000000111", "northwind", "a11ce000-0000-4000-8000-000000000013", "Draft Lumen Health story", "todo", "medium", 12, "riley.nguyen@example.test"],
+      ["a11ce000-0000-4000-8000-000000000112", "northwind", "a11ce000-0000-4000-8000-000000000013", "Pull metrics from launch", "done", "medium", -8, "alex.rivera@example.test"],
+      ["a11ce000-0000-4000-8000-000000000113", "northwind", "a11ce000-0000-4000-8000-000000000013", "Art-direct cover crop", "in_progress", "high", 2, "sam.patel@example.test"],
+      ["a11ce000-0000-4000-8000-000000000114", "northwind", "a11ce000-0000-4000-8000-000000000013", "Send client approval packet", "todo", "urgent", -5, "avery.chen@example.test"],
+      ["a11ce000-0000-4000-8000-000000000115", "northwind", "a11ce000-0000-4000-8000-000000000013", "Pause print vendor RFP", "cancelled", "low", -12, "jordan.lee@example.test"],
+      ["b0a70000-0000-4000-8000-000000000101", "harbor", "b0a70000-0000-4000-8000-000000000011", "Confirm berth windows with terminal", "in_progress", "urgent", -1, "casey.brooks@example.test"],
+      ["b0a70000-0000-4000-8000-000000000102", "harbor", "b0a70000-0000-4000-8000-000000000011", "Collect packing lists from shippers", "todo", "high", 2, "taylor.okonkwo@example.test"],
+      ["b0a70000-0000-4000-8000-000000000103", "harbor", "b0a70000-0000-4000-8000-000000000011", "Issue welcome brief", "done", "medium", -10, "quinn.harper@example.test"],
+      ["b0a70000-0000-4000-8000-000000000104", "harbor", "b0a70000-0000-4000-8000-000000000012", "Sample dwell time, Oakland", "in_progress", "high", 3, "taylor.okonkwo@example.test"],
+      ["b0a70000-0000-4000-8000-000000000105", "harbor", "b0a70000-0000-4000-8000-000000000012", "Flag carriers over 48h", "todo", "urgent", -4, "morgan.diaz@example.test"],
+      ["b0a70000-0000-4000-8000-000000000106", "harbor", "b0a70000-0000-4000-8000-000000000012", "Write exception playbook", "todo", "medium", 9, "quinn.harper@example.test"],
+      ["b0a70000-0000-4000-8000-000000000107", "harbor", "b0a70000-0000-4000-8000-000000000012", "Archive 2024 scorecards", "done", "low", -15, "casey.brooks@example.test"],
+      ["b0a70000-0000-4000-8000-000000000108", "harbor", "b0a70000-0000-4000-8000-000000000013", "Map HS codes to the new schema", "in_progress", "high", 6, "taylor.okonkwo@example.test"],
+      ["b0a70000-0000-4000-8000-000000000109", "harbor", "b0a70000-0000-4000-8000-000000000013", "Dry-run entry summaries", "todo", "high", -2, "casey.brooks@example.test"],
+      ["b0a70000-0000-4000-8000-000000000110", "harbor", "b0a70000-0000-4000-8000-000000000013", "Schedule broker downtime", "todo", "medium", 7, "morgan.diaz@example.test"],
+      ["b0a70000-0000-4000-8000-000000000111", "harbor", "b0a70000-0000-4000-8000-000000000013", "Cut over filing endpoint", "in_progress", "urgent", 1, "casey.brooks@example.test"],
+      ["b0a70000-0000-4000-8000-000000000112", "harbor", "b0a70000-0000-4000-8000-000000000013", "Decommission legacy EDI map", "cancelled", "low", -20, "taylor.okonkwo@example.test"]
+    ].map(([id, org, project, title, status, priority, due, assignee]) => ({ id, org, project, title, status, priority, due, assignee }))
+
+    const AUDIT = [
+      { org: "northwind", email: "avery.chen@example.test", action: "update", summary: "Legal review of Atlas name", hours: 2 },
+      { org: "northwind", email: "jordan.lee@example.test", action: "update", summary: "Instrument activation funnel", hours: 5 },
+      { org: "northwind", email: "alex.rivera@example.test", action: "update", summary: "Accessibility pass on settings", hours: 8 },
+      { org: "northwind", email: "jordan.lee@example.test", action: "update", summary: "Client Portal MVP", hours: 26 },
+      { org: "northwind", email: "sam.patel@example.test", action: "insert", summary: "Empty-state illustrations", hours: 24 },
+      { org: "harbor", email: "morgan.diaz@example.test", action: "update", summary: "Flag carriers over 48h", hours: 3 },
+      { org: "harbor", email: "casey.brooks@example.test", action: "update", summary: "Cut over filing endpoint", hours: 6 },
+      { org: "harbor", email: "taylor.okonkwo@example.test", action: "insert", summary: "Map HS codes to the new schema", hours: 20 },
+      { org: "harbor", email: "quinn.harper@example.test", action: "insert", summary: "Write exception playbook", hours: 30 },
+      { org: "harbor", email: "casey.brooks@example.test", action: "update", summary: "Customs API Cutover", hours: 48 }
+    ]
+
+    const CHECKS = [
+      ["01", "Cross-tenant", "avery.chen@example.test", "read", "harbor", "SELECT tasks", "deny"],
+      ["02", "Cross-tenant", "avery.chen@example.test", "read", "harbor", "SELECT projects", "deny"],
+      ["03", "Cross-tenant", "avery.chen@example.test", "read", "harbor", "SELECT audit_logs", "deny"],
+      ["04", "Cross-tenant", "avery.chen@example.test", "write", "harbor", "INSERT task", "deny"],
+      ["05", "Cross-tenant", "avery.chen@example.test", "write", "harbor", "UPDATE task", "deny"],
+      ["06", "Cross-tenant", "avery.chen@example.test", "remove", "harbor", "DELETE task", "deny"],
+      ["07", "Same tenant", "avery.chen@example.test", "read", "northwind", "SELECT tasks", "allow"],
+      ["08", "Role floor", "riley.nguyen@example.test", "write", "northwind", "INSERT as viewer", "deny"],
+      ["09", "Role floor", "sam.patel@example.test", "write", "northwind", "INSERT as member", "allow"],
+      ["10", "Role floor", "sam.patel@example.test", "remove", "northwind", "DELETE as member", "deny"],
+      ["11", "Role floor", "jordan.lee@example.test", "remove", "northwind", "DELETE as admin", "allow"],
+      ["12", "Immutable", "avery.chen@example.test", "audit", "northwind", "INSERT audit_log", "deny"]
+    ].map(([id, group, actor, action, org, label, expect]) => ({ id, group, actor, action, org, label, expect }))
+
+    const RANK = { viewer: 1, member: 2, admin: 3, owner: 4 }
+    const params = new URLSearchParams(location.search)
+    const state = {
+      mode: "demo",
+      view: params.get("view") === "isolation" ? "isolation" : "overview",
+      orgKey: params.get("org") === "harbor" ? "harbor" : "northwind",
+      userEmail: params.get("user") || "jordan.lee@example.test",
+      projectId: "all",
+      extras: [],
+      liveLabel: ""
+    }
+
+    let supabaseClient = null
+
+    function esc(value) {
+      return String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;")
+    }
+    function userByEmail(email) { return USERS.find((user) => user.email === email) || USERS[0] }
+    function currentUser() { return userByEmail(state.userEmail) }
+    function roleAt(user, orgKey) { return user.orgs[orgKey] || null }
+    function effect(user, action, orgKey) {
+      const rank = RANK[roleAt(user, orgKey)] || 0
+      if (action === "read") return rank >= 1 ? "allow" : "deny"
+      if (action === "write") return rank >= 2 ? "allow" : "deny"
+      if (action === "remove") return rank >= 3 ? "allow" : "deny"
+      if (action === "own") return rank >= 4 ? "allow" : "deny"
+      return "deny"
+    }
+    function results() {
+      return CHECKS.map((check) => {
+        const actual = effect(userByEmail(check.actor), check.action, check.org)
+        return { ...check, actual, holds: actual === check.expect }
+      })
+    }
+    function nameOf(email) { return userByEmail(email).name }
+    function initials(name) { return name.split(" ").map((part) => part[0]).slice(0, 2).join("") }
+    function projectName(id) { return PROJECTS.find((project) => project.id === id)?.name || "Project" }
+    function allTasks() { return TASKS.concat(state.extras) }
+    function visibleTasks(orgKey = state.orgKey) {
+      const user = currentUser()
+      if (effect(user, "read", orgKey) !== "allow") return []
+      return allTasks().filter((task) => task.org === orgKey)
+    }
+    function isOverdue(task) {
+      return task.due < 0 && (task.status === "todo" || task.status === "in_progress")
+    }
+    function dueLabel(task) {
+      if (isOverdue(task)) return `${Math.abs(task.due)}d overdue`
+      if (task.due < 0) return `${Math.abs(task.due)}d ago`
+      if (task.due === 0) return "today"
+      return `in ${task.due}d`
+    }
+    function statusLabel(status) {
+      return { todo: "To do", in_progress: "In progress", done: "Done", cancelled: "Cancelled" }[status] || status
+    }
+    function snapOrg() {
+      const user = currentUser()
+      if (!roleAt(user, state.orgKey)) {
+        state.orgKey = Object.keys(user.orgs)[0] || "northwind"
+        state.projectId = "all"
+      }
+    }
+
+    function renderPeople(people, user) {
+      return people.map((person) => {
+        const seat = roleAt(person, state.orgKey)
+        return `<button type="button" class="person ${person.email === user.email ? "active" : ""}" data-action="user" data-email="${esc(person.email)}">
+          <span class="avatar">${esc(initials(person.name))}</span>
+          <span class="who">${esc(person.name)}</span>
+          <span class="role ${seat || "none"}">${esc(seat || "no seat")}</span>
+        </button>`
+      }).join("")
+    }
+
+    function render() {
+      snapOrg()
+      const user = currentUser()
+      const org = ORGS[state.orgKey]
+      const checks = results()
+      const held = checks.filter((check) => check.holds).length
+      const tasks = visibleTasks().filter((task) => state.projectId === "all" || task.project === state.projectId)
+      const sorted = tasks.slice().sort((a, b) => Number(isOverdue(b)) - Number(isOverdue(a)) || a.due - b.due)
+      const overdue = visibleTasks().filter(isOverdue).length
+      const counts = { todo: 0, in_progress: 0, done: 0, cancelled: 0 }
+      for (const task of visibleTasks()) counts[task.status] += 1
+      const total = visibleTasks().length || 1
+      const accent = state.orgKey === "harbor" ? "var(--harbor)" : "var(--north)"
+      document.getElementById("app").innerHTML = `
+        <header class="topbar">
+          <div class="brand">
+            <div class="mark" aria-hidden="true"><span></span><span></span></div>
+            <div><strong>FATHOM</strong><small>RLS console</small></div>
+          </div>
+          <nav class="nav">
+            <button type="button" data-action="view" data-view="overview" aria-pressed="${state.view === "overview"}">Overview</button>
+            <button type="button" data-action="view" data-view="isolation" aria-pressed="${state.view === "isolation"}">Isolation lab</button>
+          </nav>
+          <div class="top-meta">
+            <span class="mode-pill">${state.mode === "live" ? "Live project" : "Demo mode"}</span>
+            <span class="health-pill">${held}/${checks.length} checks hold</span>
+            <button type="button" class="ghost" data-action="open-live">Connect</button>
+          </div>
+        </header>
+        <div class="shell">
+          <aside class="side">
+            <h2>Tenants</h2>
+            <div class="orgs">
+              ${Object.values(ORGS).map((item) => {
+                const seat = roleAt(user, item.key)
+                const locked = !seat
+                return `<button type="button" class="org ${item.key === state.orgKey ? "active" : ""} ${locked ? "locked" : ""}" data-org="${item.key}" data-action="org" aria-pressed="${item.key === state.orgKey}">
+                  <div class="row"><span class="name">${esc(item.name)}</span><span class="seat">${locked ? "No seat" : esc(seat)}</span></div>
+                  <div class="sector">${esc(item.sector)}</div>
+                </button>`
+              }).join("")}
+            </div>
+            <h2>${state.mode === "live" ? "Signed in" : "This tenant"}</h2>
+            <div class="people">
+              ${renderPeople((state.mode === "live" ? [user] : USERS).filter((person) => roleAt(person, state.orgKey)), user)}
+            </div>
+            ${state.mode === "live" ? "" : `<h2>Outside this tenant</h2><div class="people outside">${renderPeople(USERS.filter((person) => !roleAt(person, state.orgKey)), user)}</div>`}
+          </aside>
+          <main class="main" style="--accent:${accent}">
+            ${state.view === "overview" ? renderOverview({ user, org, checks, overdue, counts, total: visibleTasks().length, sorted }) : renderLab({ user, checks, held })}
+          </main>
+        </div>`
+    }
+
+    function renderOverview({ user, org, checks, overdue, counts, total, sorted }) {
+      const projects = PROJECTS.filter((project) => project.org === state.orgKey)
+      const denied = checks.filter((check) => check.actual === "deny").slice(0, 4)
+      const audits = AUDIT.filter((row) => row.org === state.orgKey).slice(0, 5)
+      const taskRows = sorted.map((task) => {
+        const rowClass = isOverdue(task) ? "overdue-row" : ""
+        const dueClass = isOverdue(task) ? "over" : ""
+        const preview = task.preview ? " · local preview" : ""
+        return `<tr class="${rowClass}">
+          <td><div class="task-title">${esc(task.title)}<small>${esc(projectName(task.project))}${preview}</small></div></td>
+          <td><div class="who-cell"><span class="avatar">${esc(initials(nameOf(task.assignee)))}</span>${esc(nameOf(task.assignee).split(" ")[0])}</div></td>
+          <td><span class="chip ${esc(task.status)}">${esc(statusLabel(task.status))}</span></td>
+          <td><span class="due ${dueClass}">${esc(dueLabel(task))}</span></td>
+        </tr>`
+      }).join("")
+      return `<div class="overview">
+        <section>
+          <div class="headline">
+            <div>
+              <div class="kicker">${esc(roleAt(user, org.key))} · ${esc(user.name)}</div>
+              <h1>${esc(org.name)}</h1>
+              <p class="sub">${esc(org.blurb)} Rows outside this membership never reach the page.</p>
+            </div>
+            <button type="button" class="primary" data-action="new-task" id="new-task">New task</button>
+          </div>
+          <div class="metrics">
+            <article class="metric"><span>Visible tasks</span><strong>${total}</strong></article>
+            <article class="metric hot"><span>Overdue</span><strong>${overdue}</strong></article>
+            <article class="metric"><span>In progress</span><strong>${counts.in_progress}</strong></article>
+            <article class="metric"><span>Projects</span><strong>${projects.length}</strong></article>
+          </div>
+          <div class="bar" aria-hidden="true">
+            <i style="width:${(counts.todo / Math.max(total, 1)) * 100}%;background:#d5def0"></i>
+            <i style="width:${(counts.in_progress / Math.max(total, 1)) * 100}%;background:var(--cyan)"></i>
+            <i style="width:${(counts.done / Math.max(total, 1)) * 100}%;background:var(--allow)"></i>
+            <i style="width:${(counts.cancelled / Math.max(total, 1)) * 100}%;background:#667"></i>
+          </div>
+          <div class="legend"><span><b>${counts.todo}</b> to do</span><span><b>${counts.in_progress}</b> active</span><span><b>${counts.done}</b> done</span><span><b>${counts.cancelled}</b> cancelled</span></div>
+          <section class="panel">
+            <div class="panel-head"><h2>Work the policy allows</h2><span class="mono">${esc(user.email)}</span></div>
+            <div class="filters">
+              <button type="button" data-action="project" data-project="all" aria-pressed="${state.projectId === "all"}">All projects</button>
+              ${projects.map((project) => `<button type="button" data-action="project" data-project="${project.id}" aria-pressed="${state.projectId === project.id}">${esc(project.name)}</button>`).join("")}
+            </div>
+            <div class="scroll">
+              <table>
+                <thead><tr><th>Task</th><th>Assignee</th><th>Status</th><th>Due</th></tr></thead>
+                <tbody id="task-table">
+                  ${taskRows}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </section>
+        <aside class="rail">
+          <section class="panel health">
+            <h2>Isolation health</h2>
+            <strong class="big">${checks.filter((check) => check.holds).length}/${checks.length}</strong>
+            <p>Representative checks from the Postgres suite. A denial is the policy doing its job.</p>
+            <div class="mini">
+              ${denied.map((check) => `<div><span>${esc(check.label)}</span><span class="effect deny">DENIED</span></div>`).join("")}
+            </div>
+          </section>
+          <section class="panel audit">
+            <h2>Audit feed</h2>
+            <ul>
+              ${audits.map((row) => `<li><time>${row.hours}h</time><div><b>${esc(row.summary)}</b><span>${esc(row.action)} · ${esc(nameOf(row.email).split(" ")[0])}</span></div></li>`).join("")}
+            </ul>
+          </section>
+        </aside>
+      </div>`
+    }
+
+    function renderLab({ user, checks, held }) {
+      const mine = visibleTasks(state.orgKey)
+      const otherKey = state.orgKey === "northwind" ? "harbor" : "northwind"
+      const withheld = allTasks().filter((task) => task.org === otherKey).length
+      const sample = mine.filter(isOverdue).concat(mine).slice(0, 4)
+      const withheldRows = ["tasks_select", "projects_select", "audit_logs_select", "tasks_insert"]
+        .map((policy, index) => `<li><span class="withheld-label">${policy}</span><i class="redacted" style="width:${88 - index * 10}%"></i></li>`)
+        .join("")
+      return `<div class="lab-head">
+          <div>
+            <div class="kicker">Policy probe · ${esc(user.name)}</div>
+            <h1>Tenant boundary</h1>
+            <p class="sub">Acting as ${esc(user.email)}, role ${esc(roleAt(user, state.orgKey) || "none")} at ${esc(ORGS[state.orgKey].name)}. The other company is not a filter in the client. It is a row Postgres refuses to return.</p>
+          </div>
+          <div class="health-pill">${held}/${checks.length} checks hold</div>
+        </div>
+        <div class="split">
+          <section class="gate allow">
+            <div class="section-label">Returned to the caller</div>
+            <div class="count">${mine.length}</div>
+            <div>${esc(ORGS[state.orgKey].name)}</div>
+            <ul>${sample.map((task) => `<li>${esc(task.title)}</li>`).join("")}</ul>
+          </section>
+          <div class="wall">RLS boundary</div>
+          <section class="gate deny">
+            <div class="section-label">Withheld by Postgres</div>
+            <div class="count">${effect(user, "read", otherKey) === "allow" ? visibleTasks(otherKey).length : withheld}</div>
+            <div>${effect(user, "read", otherKey) === "allow" ? esc(ORGS[otherKey].name) + " is also yours" : esc(ORGS[otherKey].name) + " · 0 rows returned"}</div>
+            <ul>${withheldRows}</ul>
+          </section>
+        </div>
+        <section class="panel matrix">
+          <div class="panel-head"><h2>RLS test matrix</h2><span class="mono">same rules as tests/rls-isolation.test.js</span></div>
+          <table>
+            <thead><tr><th>Check</th><th>Actor</th><th>Operation</th><th>Effect</th><th>Spec</th></tr></thead>
+            <tbody id="matrix">
+              ${checks.map((check) => `<tr>
+                <td class="mono">${esc(check.id)} ${esc(check.group)}</td>
+                <td>${esc(nameOf(check.actor).split(" ")[0])} · ${esc(ORGS[check.org]?.name || check.org)}</td>
+                <td class="mono">${esc(check.label)}</td>
+                <td><span class="effect ${check.actual}">${check.actual === "allow" ? "ALLOWED" : "DENIED"}</span></td>
+                <td><span class="holds ${check.holds ? "ok" : "bad"}">${check.holds ? "HOLDS" : "FAIL"}</span></td>
+              </tr>`).join("")}
+            </tbody>
+          </table>
+        </section>`
+    }
+
+    function toast(message) {
+      const node = document.getElementById("toast")
+      node.textContent = message
+      node.classList.add("show")
+      clearTimeout(toast.timer)
+      toast.timer = setTimeout(() => node.classList.remove("show"), 3200)
+    }
+
+    document.body.addEventListener("click", async (event) => {
+      const target = event.target.closest("[data-action]")
+      if (!target) return
+      const action = target.dataset.action
+      if (action === "view") state.view = target.dataset.view
+      if (action === "org") {
+        const next = target.dataset.org
+        if (!roleAt(currentUser(), next)) {
+          toast(`${currentUser().name} has no ${ORGS[next].name} membership. Postgres returns 0 rows.`)
+          return
+        }
+        state.orgKey = next
+        state.projectId = "all"
+      }
+      if (action === "user") {
+        state.userEmail = target.dataset.email
+        state.projectId = "all"
+        snapOrg()
+      }
+      if (action === "project") state.projectId = target.dataset.project
+      if (action === "new-task") {
+        const decision = effect(currentUser(), "write", state.orgKey)
+        if (decision === "deny") {
+          toast(`Insert denied. tasks_insert requires member, admin, or owner. ${currentUser().name} is ${roleAt(currentUser(), state.orgKey) || "outside this tenant"}.`)
+          return
+        }
+        if (state.mode === "live" && supabaseClient) {
+          const project = PROJECTS.find((item) => item.org === state.orgKey)
+          const { error } = await supabaseClient.from("tasks").insert({
+            organization_id: ORGS[state.orgKey].id,
+            project_id: project.id,
+            title: "Probe task from the console",
+            description: "Created from the portfolio console.",
+            created_by: currentUser().id
+          })
+          if (error) {
+            toast(error.message)
+            return
+          }
+          toast("Insert accepted by Postgres.")
+          return
+        }
+        const project = PROJECTS.find((item) => item.org === state.orgKey && (state.projectId === "all" || item.id === state.projectId))
+        state.extras.unshift({
+          id: `local-${Date.now()}`,
+          org: state.orgKey,
+          project: project.id,
+          title: "Probe task from the console",
+          status: "todo",
+          priority: "medium",
+          due: 2,
+          assignee: currentUser().email,
+          preview: true
+        })
+      }
+      if (action === "open-live") {
+        document.getElementById("live-dialog").showModal()
+        return
+      }
+      render()
+    })
+
+    document.getElementById("live-cancel").addEventListener("click", () => {
+      document.getElementById("live-dialog").close()
+    })
+
+    document.getElementById("live-form").addEventListener("submit", async (event) => {
+      event.preventDefault()
+      const errorNode = document.getElementById("live-error")
+      errorNode.textContent = "Signing in…"
+      const url = document.getElementById("live-url").value.trim()
+      const key = document.getElementById("live-key").value.trim()
+      const email = document.getElementById("live-email").value.trim()
+      const password = document.getElementById("live-password").value
+      try {
+        const { createClient } = await import("https://esm.sh/@supabase/supabase-js@2")
+        const client = createClient(url, key)
+        const auth = await client.auth.signInWithPassword({ email, password })
+        if (auth.error || !auth.data.user) throw auth.error || new Error("Sign-in failed")
+        const [orgs, memberships, projects, tasks, audits] = await Promise.all([
+          client.from("organizations").select("id,name,slug,description"),
+          client.from("memberships").select("organization_id,user_id,role"),
+          client.from("projects").select("id,organization_id,name,status"),
+          client.from("tasks").select("id,organization_id,project_id,title,status,priority,due_at,assignee_id"),
+          client.from("audit_logs").select("organization_id,action,summary,created_at,actor_id").order("created_at", { ascending: false }).limit(12)
+        ])
+        const failed = [orgs, memberships, projects, tasks, audits].find((result) => result.error)
+        if (failed) throw failed.error
+        applyLivePayload({ user: auth.data.user, email, orgs: orgs.data, memberships: memberships.data, projects: projects.data, tasks: tasks.data, audits: audits.data })
+        supabaseClient = client
+        state.mode = "live"
+        document.getElementById("live-dialog").close()
+        render()
+      } catch (error) {
+        errorNode.textContent = error.message || "Could not load the project."
+      }
+    })
+
+    function applyLivePayload(payload) {
+      const orgKeys = new Map()
+      for (const key of Object.keys(ORGS)) delete ORGS[key]
+      payload.orgs.forEach((org, index) => {
+        const key = org.slug || `org-${index}`
+        orgKeys.set(org.id, key)
+        ORGS[key] = { key, id: org.id, name: org.name, sector: org.slug, blurb: org.description || "Live tenant returned by RLS." }
+      })
+      const memberships = payload.memberships.filter((row) => row.user_id === payload.user.id)
+      const orgsForUser = {}
+      for (const row of memberships) orgsForUser[orgKeys.get(row.organization_id)] = row.role
+      USERS.splice(0, USERS.length, { email: payload.email, name: payload.email.split("@")[0], id: payload.user.id, orgs: orgsForUser })
+      PROJECTS.splice(0, PROJECTS.length, ...payload.projects.map((project) => ({
+        id: project.id, org: orgKeys.get(project.organization_id), name: project.name
+      })))
+      const now = Date.now()
+      TASKS.splice(0, TASKS.length, ...payload.tasks.map((task) => ({
+        id: task.id,
+        org: orgKeys.get(task.organization_id),
+        project: task.project_id,
+        title: task.title,
+        status: task.status,
+        priority: task.priority,
+        due: task.due_at ? Math.round((new Date(task.due_at).getTime() - now) / 86400000) : 30,
+        assignee: payload.email
+      })))
+      AUDIT.splice(0, AUDIT.length, ...payload.audits.map((row) => ({
+        org: orgKeys.get(row.organization_id),
+        email: payload.email,
+        action: row.action,
+        summary: row.summary,
+        hours: Math.max(1, Math.round((now - new Date(row.created_at).getTime()) / 3600000))
+      })))
+      state.userEmail = payload.email
+      state.orgKey = Object.keys(orgsForUser)[0] || state.orgKey
+      state.extras = []
+      state.projectId = "all"
+    }
+
+    if (!USERS.some((user) => user.email === state.userEmail)) state.userEmail = USERS[0].email
+    render()
+  </script>
+</body>
+</html>
